@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.Flow
 @Entity(tableName = "medicines")
 data class MedicineEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val prescriptionName: String = "My Prescription",
     val name: String,
     val salt: String = "",
     val usage: String = "",
@@ -83,6 +84,7 @@ data class VitalLogEntity(
 @Entity(tableName = "custom_learned_medicines")
 data class CustomLearnedMedicineEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val prescriptionName: String = "My Prescription",
     val name: String,
     val salt: String,
     val usage: String,
@@ -114,6 +116,12 @@ interface CarePlusDao {
 
     @Query("UPDATE medicines SET isPaused = :paused WHERE id = :id")
     suspend fun setMedicinePaused(id: Long, paused: Boolean)
+
+    @Query("UPDATE medicines SET isPaused = :paused WHERE prescriptionName = :rxName")
+    suspend fun setPrescriptionPaused(rxName: String, paused: Boolean)
+
+    @Query("DELETE FROM medicines WHERE prescriptionName = :rxName")
+    suspend fun deletePrescriptionByName(rxName: String)
 
     @Query("UPDATE medicines SET tabletsRemaining = MAX(0, tabletsRemaining - :amount) WHERE id = :id AND trackStock = 1")
     suspend fun decrementStock(id: Long, amount: Int)
@@ -196,7 +204,7 @@ interface CarePlusDao {
         VitalLogEntity::class,
         CustomLearnedMedicineEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class CarePlusDatabase : RoomDatabase() {

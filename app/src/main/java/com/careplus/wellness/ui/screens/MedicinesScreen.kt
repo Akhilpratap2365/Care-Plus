@@ -11,7 +11,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -93,12 +93,15 @@ fun MedicinesScreen(
     onOpenAdd: () -> Unit,
     onTogglePause: (MedicineEntity, Boolean) -> Unit,
     onDelete: (MedicineEntity) -> Unit,
+    onTogglePausePrescription: (String, Boolean) -> Unit,
+    onDeletePrescription: (String) -> Unit,
     onRefillStock: (MedicineEntity, Int) -> Unit
 ) {
     val palette = LocalCarePalette.current
     val context = LocalContext.current
     var filter by remember { mutableStateOf("ALL") } // ALL, ACTIVE, PAUSED
     var deleteTarget by remember { mutableStateOf<MedicineEntity?>(null) }
+    var deleteRxTarget by remember { mutableStateOf<String?>(null) }
 
     val filtered = remember(medicines, filter) {
         when (filter) {
@@ -106,6 +109,10 @@ fun MedicinesScreen(
             "PAUSED" -> medicines.filter { it.isPaused }
             else -> medicines
         }
+    }
+
+    val groupedByRx = remember(filtered) {
+        filtered.groupBy { it.prescriptionName.ifBlank { "My Prescription" } }
     }
 
     LazyColumn(
@@ -157,93 +164,133 @@ fun MedicinesScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Tap 'Add Rx' to scan a medicine strip/bottle 100% offline or add daily/weekly schedules.",
+                        text = "Tap 'Add Rx' to create a prescription with one or multiple medicines at once.",
                         color = palette.secondaryText,
                         fontSize = 13.sp
                     )
                 }
             }
         } else {
-            items(filtered, key = { it.id }) { med ->
-                ShadowGlassCard(
-                    accentTint = if (med.isPaused) CareAmber else CareEmerald
-                ) {
+            groupedByRx.forEach { (rxName, rxMeds) ->
+                val allPaused = rxMeds.all { it.isPaused }
+                item(key = "rx_header_$rxName") {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val bmp = remember(med.photoPath) {
-                            med.photoPath?.let { p ->
-                                val f = File(p)
-                                if (f.exists()) BitmapFactory.decodeFile(f.absolutePath)?.asImageBitmap() else null
-                            }
-                        }
-                        if (bmp != null) {
-                            Image(
-                                bitmap = bmp,
-                                contentDescription = med.name,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                            )
-                            Spacer(Modifier.width(12.dp))
-                        }
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(med.name, color = palette.primaryText, fontWeight = FontWeight.Bold, fontSize = 16.5.sp)
-                            if (med.usage.isNotBlank()) {
-                                Text(med.usage, color = palette.secondaryText, fontSize = 12.sp, maxLines = 2)
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            val sched = if (med.scheduleType == "WEEKLY") "Weekly (${med.weeklyDaysCsv})" else "Daily"
-                            val dur = if (med.durationDays > 0) "${med.durationDays}d course" else "Ongoing"
-                            val mode = if (med.alertMode == "FULL_SCREEN") "Full-Screen Alarm" else "Sticky Notification"
-                            Text(
-                                text = "$sched • ${med.timesCsv} • $dur • $mode",
-                                color = CareMint,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(10.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Switch(
-                                checked = !med.isPaused,
-                                onCheckedChange = { isActive -> onTogglePause(med, !isActive) },
-                                colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = CareEmerald)
-                            )
-                            Spacer(Modifier.width(6.dp))
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (med.isPaused) "Paused" else "Active",
-                                color = if (med.isPaused) CareAmber else CareMint,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Bold
+                                text = rxName,
+                                color = CareMint,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = "${rxMeds.size} medicine${if (rxMeds.size == 1) "" else "s"} in this prescription",
+                                color = palette.secondaryText,
+                                fontSize = 11.5.sp
                             )
                         }
-
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (med.trackStock) {
-                                TextButton(onClick = { onRefillStock(med, 10) }) {
-                                    Text("${med.tabletsRemaining} left (+10)", color = CareCyan, fontSize = 12.sp)
+                            TextButton(onClick = { onTogglePausePrescription(rxName, !allPaused) }) {
+                                Text(
+                                    text = if (allPaused) "Resume All" else "Pause All",
+                                    color = if (allPaused) CareMint else CareAmber,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            IconButton(onClick = { deleteRxTarget = rxName }) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove Prescription", tint = CareCoral)
+                            }
+                        }
+                    }
+                }
+
+                items(rxMeds, key = { it.id }) { med ->
+                    ShadowGlassCard(
+                        accentTint = if (med.isPaused) CareAmber else CareEmerald
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val bmp = remember(med.photoPath) {
+                                med.photoPath?.let { p ->
+                                    val f = File(p)
+                                    if (f.exists()) BitmapFactory.decodeFile(f.absolutePath)?.asImageBitmap() else null
                                 }
                             }
-                            IconButton(onClick = {
-                                NotificationHelper.showMedicineNotification(context, med, med.timesCsv.substringBefore(","))
-                                Toast.makeText(context, "Test reminder triggered!", Toast.LENGTH_SHORT).show()
-                            }) {
-                                Icon(Icons.Rounded.NotificationsActive, contentDescription = "Test Notification", tint = CareMint)
+                            if (bmp != null) {
+                                Image(
+                                    bitmap = bmp,
+                                    contentDescription = med.name,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(56.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                )
+                                Spacer(Modifier.width(12.dp))
                             }
-                            IconButton(onClick = { deleteTarget = med }) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = CareCoral)
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(med.name, color = palette.primaryText, fontWeight = FontWeight.Bold, fontSize = 16.5.sp)
+                                if (med.usage.isNotBlank()) {
+                                    Text(med.usage, color = palette.secondaryText, fontSize = 12.sp, maxLines = 2)
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                val sched = if (med.scheduleType == "WEEKLY") "Weekly (${med.weeklyDaysCsv})" else "Daily"
+                                val dur = if (med.durationDays > 0) "${med.durationDays}d course" else "Ongoing"
+                                val mode = if (med.alertMode == "FULL_SCREEN") "Full-Screen Alarm" else "Sticky Notification"
+                                Text(
+                                    text = "$sched • ${med.timesCsv} • $dur • $mode",
+                                    color = CareMint,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Switch(
+                                    checked = !med.isPaused,
+                                    onCheckedChange = { isActive -> onTogglePause(med, !isActive) },
+                                    colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = CareEmerald)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = if (med.isPaused) "Paused" else "Active",
+                                    color = if (med.isPaused) CareAmber else CareMint,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (med.trackStock) {
+                                    TextButton(onClick = { onRefillStock(med, 10) }) {
+                                        Text("${med.tabletsRemaining} left (+10)", color = CareCyan, fontSize = 12.sp)
+                                    }
+                                }
+                                IconButton(onClick = {
+                                    NotificationHelper.showMedicineNotification(context, med, med.timesCsv.substringBefore(","))
+                                    Toast.makeText(context, "Test reminder triggered!", Toast.LENGTH_SHORT).show()
+                                }) {
+                                    Icon(Icons.Rounded.NotificationsActive, contentDescription = "Test Notification", tint = CareMint)
+                                }
+                                IconButton(onClick = { deleteTarget = med }) {
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = CareCoral)
+                                }
                             }
                         }
                     }
@@ -268,6 +315,23 @@ fun MedicinesScreen(
             }
         )
     }
+
+    deleteRxTarget?.let { rxName ->
+        AlertDialog(
+            onDismissRequest = { deleteRxTarget = null },
+            title = { Text("Remove entire '$rxName'?") },
+            text = { Text("This will remove all medicines inside '$rxName' and cancel their alarms.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeletePrescription(rxName)
+                    deleteRxTarget = null
+                }) { Text("Remove All", color = CareCoral, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteRxTarget = null }) { Text("Cancel") }
+            }
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -275,13 +339,18 @@ fun MedicinesScreen(
 fun AddMedicineSheet(
     strings: CareStrings,
     onDismiss: () -> Unit,
-    onSave: (MedicineEntity) -> Unit
+    onSaveAll: (List<MedicineEntity>) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val palette = LocalCarePalette.current
     val recognizer = remember { OfflineMedicineRecognizer(context) }
 
+    // Prescription-level name + multi-medicine queue
+    var prescriptionName by remember { mutableStateOf("") }
+    val queuedMedicines = remember { mutableStateListOf<MedicineEntity>() }
+
+    // Current medicine form fields
     var name by remember { mutableStateOf("") }
     var salt by remember { mutableStateOf("") }
     var usage by remember { mutableStateOf("") }
@@ -289,14 +358,14 @@ fun AddMedicineSheet(
     var formType by remember { mutableStateOf("TABLET") }
     var trackStock by remember { mutableStateOf(true) }
     var tabletsCountStr by remember { mutableStateOf("10") }
-    var scheduleType by remember { mutableStateOf("DAILY") } // DAILY or WEEKLY
+    var scheduleType by remember { mutableStateOf("DAILY") }
     var timesPerDayPreset by remember { mutableIntStateOf(1) }
     var timesCsv by remember { mutableStateOf("08:00") }
     val selectedDays = remember { mutableStateListOf("SUN") }
-    var durationPreset by remember { mutableIntStateOf(7) } // 0 = Ongoing
+    var durationPreset by remember { mutableIntStateOf(7) }
     var customDurationStr by remember { mutableStateOf("7") }
     var mealTiming by remember { mutableStateOf("After Meal") }
-    var alertMode by remember { mutableStateOf("MINIMAL") } // MINIMAL or FULL_SCREEN
+    var alertMode by remember { mutableStateOf("MINIMAL") }
     var snoozeMinutes by remember { mutableIntStateOf(10) }
     var savedPhotoPath by remember { mutableStateOf<String?>(null) }
     var isScanning by remember { mutableStateOf(false) }
@@ -305,12 +374,50 @@ fun AddMedicineSheet(
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
     var pendingCameraFile by remember { mutableStateOf<File?>(null) }
 
+    fun buildCurrentMedicine(rxTitle: String): MedicineEntity {
+        val totalTabs = if (trackStock) (tabletsCountStr.toIntOrNull() ?: 10).coerceAtLeast(1) else 0
+        val durDays = if (durationPreset == 0) 0 else (customDurationStr.toIntOrNull() ?: durationPreset)
+        return MedicineEntity(
+            prescriptionName = rxTitle,
+            name = name.trim(),
+            salt = salt.trim(),
+            usage = usage.trim(),
+            category = category,
+            formType = formType,
+            trackStock = trackStock,
+            tabletsRemaining = totalTabs,
+            totalTablets = totalTabs,
+            scheduleType = scheduleType,
+            timesCsv = timesCsv.trim().ifBlank { "08:00" },
+            weeklyDaysCsv = selectedDays.joinToString(","),
+            durationDays = durDays,
+            mealTiming = mealTiming,
+            alertMode = alertMode,
+            snoozeMinutes = snoozeMinutes,
+            photoPath = savedPhotoPath
+        )
+    }
+
+    fun resetCurrentMedicineForm() {
+        name = ""
+        salt = ""
+        usage = ""
+        category = "General"
+        formType = "TABLET"
+        trackStock = true
+        tabletsCountStr = "10"
+        scheduleType = "DAILY"
+        timesPerDayPreset = 1
+        timesCsv = "08:00"
+        savedPhotoPath = null
+        scanStatus = ""
+    }
+
     fun handleImageUri(uri: Uri, persistFromTempFile: File? = null) {
         scope.launch {
             isScanning = true
             scanStatus = "Scanning medicine offline with Care+ AI..."
             runCatching {
-                // Save permanent thumbnail copy
                 val photoDir = File(context.filesDir, "medicine_photos").apply { mkdirs() }
                 val outFile = File(photoDir, "med_${System.currentTimeMillis()}.jpg")
                 if (persistFromTempFile != null && persistFromTempFile.exists()) {
@@ -333,7 +440,7 @@ fun AddMedicineSheet(
                     tabletsCountStr = result.suggestedTabletCount.toString()
                 }
                 val pct = (result.confidence * 100).toInt()
-                scanStatus = "Detected ${result.detectedForm} ($pct% offline match). Review & confirm below."
+                scanStatus = "Detected ${result.detectedForm} ($pct% offline match). Review & add below."
             }.onFailure {
                 scanStatus = "Could not read text clearly—you can type or edit details below."
             }
@@ -343,9 +450,7 @@ fun AddMedicineSheet(
 
     val takePictureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         val uri = pendingCameraUri
-        if (success && uri != null) {
-            handleImageUri(uri, pendingCameraFile)
-        }
+        if (success && uri != null) handleImageUri(uri, pendingCameraFile)
     }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -377,10 +482,64 @@ fun AddMedicineSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Add New Prescription",
+                text = "New Prescription (Multi-Medicine)",
                 color = palette.primaryText,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.ExtraBold
+            )
+
+            OutlinedTextField(
+                value = prescriptionName,
+                onValueChange = { prescriptionName = it },
+                label = { Text("Prescription Name (e.g., Fever Rx, Dr. Sharma, Daily BP)") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+
+            // Queued medicines already added to this prescription
+            if (queuedMedicines.isNotEmpty()) {
+                ShadowGlassCard(accentTint = CareCyan, cornerRadius = 18.dp) {
+                    Text(
+                        text = "Added to This Prescription (${queuedMedicines.size})",
+                        color = CareMint,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.5.sp
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    queuedMedicines.forEachIndexed { idx, item ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${idx + 1}. ${item.name} (${item.formType.lowercase()})",
+                                    color = palette.primaryText,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.5.sp
+                                )
+                                Text(
+                                    text = "${item.timesCsv} • ${item.mealTiming}",
+                                    color = palette.secondaryText,
+                                    fontSize = 11.5.sp
+                                )
+                            }
+                            IconButton(onClick = { queuedMedicines.removeAt(idx) }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Remove from queue", tint = CareCoral, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            Text(
+                text = "Medicine #${queuedMedicines.size + 1}",
+                color = CareMint,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp
             )
 
             // Day-1 Offline Camera & Gallery Scanner
@@ -443,7 +602,6 @@ fun AddMedicineSheet(
                 maxLines = 2
             )
 
-            // Dosage Form Picker (Auto-disables tablet tracking for Syrup/Drops/Cream/Inhaler)
             Text("Medicine Type", color = palette.secondaryText, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -477,19 +635,10 @@ fun AddMedicineSheet(
                 )
             }
 
-            // Schedule Type: Daily vs Weekly
             Text("Schedule Frequency", color = palette.secondaryText, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = scheduleType == "DAILY",
-                    onClick = { scheduleType = "DAILY" },
-                    label = { Text("Daily") }
-                )
-                FilterChip(
-                    selected = scheduleType == "WEEKLY",
-                    onClick = { scheduleType = "WEEKLY" },
-                    label = { Text("Weekly (Specific Days)") }
-                )
+                FilterChip(selected = scheduleType == "DAILY", onClick = { scheduleType = "DAILY" }, label = { Text("Daily") })
+                FilterChip(selected = scheduleType == "WEEKLY", onClick = { scheduleType = "WEEKLY" }, label = { Text("Weekly (Specific Days)") })
             }
 
             if (scheduleType == "WEEKLY") {
@@ -510,7 +659,6 @@ fun AddMedicineSheet(
                     }
                 }
             } else {
-                // 1x, 2x, 3x, 4x daily presets
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(
                         1 to "08:00",
@@ -533,12 +681,11 @@ fun AddMedicineSheet(
             OutlinedTextField(
                 value = timesCsv,
                 onValueChange = { timesCsv = it },
-                label = { Text("Reminder Times (24h, comma-separated e.g. 08:00,14:00,21:00)") },
+                label = { Text("Reminder Times (24h, e.g. 08:00,14:00,21:00)") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
 
-            // Course Duration
             Text("Duration of Medicine", color = palette.secondaryText, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -565,80 +712,68 @@ fun AddMedicineSheet(
                 )
             }
 
-            // Meal Timing
             Text("Meal Timing", color = palette.secondaryText, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 listOf("Before Breakfast", "After Breakfast", "After Meal", "Before Meal", "Bedtime", "Any Time").forEach { tag ->
-                    FilterChip(
-                        selected = mealTiming == tag,
-                        onClick = { mealTiming = tag },
-                        label = { Text(tag) }
-                    )
+                    FilterChip(selected = mealTiming == tag, onClick = { mealTiming = tag }, label = { Text(tag) })
                 }
             }
 
-            // Notification Style: Minimal Sticky vs Full Screen Call-Like Alarm
             Text("Reminder Style", color = palette.secondaryText, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = alertMode == "MINIMAL",
-                    onClick = { alertMode = "MINIMAL" },
-                    label = { Text("Minimal (Sticky)") }
-                )
-                FilterChip(
-                    selected = alertMode == "FULL_SCREEN",
-                    onClick = { alertMode = "FULL_SCREEN" },
-                    label = { Text("Full Screen (Call-Like)") }
-                )
+                FilterChip(selected = alertMode == "MINIMAL", onClick = { alertMode = "MINIMAL" }, label = { Text("Minimal (Sticky)") })
+                FilterChip(selected = alertMode == "FULL_SCREEN", onClick = { alertMode = "FULL_SCREEN" }, label = { Text("Full Screen (Call-Like)") })
             }
 
-            // Snooze interval
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Snooze:", color = palette.secondaryText, fontSize = 12.5.sp)
                 listOf(5, 10, 15).forEach { mins ->
-                    FilterChip(
-                        selected = snoozeMinutes == mins,
-                        onClick = { snoozeMinutes = mins },
-                        label = { Text("${mins}m") }
-                    )
+                    FilterChip(selected = snoozeMinutes == mins, onClick = { snoozeMinutes = mins }, label = { Text("${mins}m") })
                 }
             }
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
 
+            // Add another medicine into this same prescription
             WobblyPillButton(
-                text = "Save Prescription & Activate Alarms",
+                text = "+ Add Another Medicine to This Prescription",
+                icon = Icons.Rounded.Add,
+                containerColor = if (palette.isDark) Color(0x28FFFFFF) else Color(0xFFE0F2FE),
+                contentColor = palette.primaryText,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
                     if (name.isBlank()) {
-                        Toast.makeText(context, "Please enter a medicine name", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Enter or scan this medicine's name first", Toast.LENGTH_SHORT).show()
                         return@WobblyPillButton
                     }
-                    val totalTabs = if (trackStock) (tabletsCountStr.toIntOrNull() ?: 10).coerceAtLeast(1) else 0
-                    val durDays = if (durationPreset == 0) 0 else (customDurationStr.toIntOrNull() ?: durationPreset)
-                    onSave(
-                        MedicineEntity(
-                            name = name.trim(),
-                            salt = salt.trim(),
-                            usage = usage.trim(),
-                            category = category,
-                            formType = formType,
-                            trackStock = trackStock,
-                            tabletsRemaining = totalTabs,
-                            totalTablets = totalTabs,
-                            scheduleType = scheduleType,
-                            timesCsv = timesCsv.trim().ifBlank { "08:00" },
-                            weeklyDaysCsv = selectedDays.joinToString(","),
-                            durationDays = durDays,
-                            mealTiming = mealTiming,
-                            alertMode = alertMode,
-                            snoozeMinutes = snoozeMinutes,
-                            photoPath = savedPhotoPath
-                        )
-                    )
+                    val rxTitle = prescriptionName.trim().ifBlank { "My Prescription" }
+                    if (prescriptionName.isBlank()) prescriptionName = rxTitle
+                    queuedMedicines.add(buildCurrentMedicine(rxTitle))
+                    resetCurrentMedicineForm()
+                    Toast.makeText(context, "Added! Ready for next medicine.", Toast.LENGTH_SHORT).show()
+                }
+            )
+
+            val totalToSave = queuedMedicines.size + if (name.isNotBlank()) 1 else 0
+            WobblyPillButton(
+                text = if (totalToSave > 1) "Save Prescription ($totalToSave Medicines)" else "Save Prescription & Activate Alarms",
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    val rxTitle = prescriptionName.trim().ifBlank {
+                        name.trim().ifBlank { queuedMedicines.firstOrNull()?.name ?: "My Prescription" }
+                    }
+                    val allMeds = queuedMedicines.map { it.copy(prescriptionName = rxTitle) }.toMutableList()
+                    if (name.isNotBlank()) {
+                        allMeds.add(buildCurrentMedicine(rxTitle))
+                    }
+                    if (allMeds.isEmpty()) {
+                        Toast.makeText(context, "Please enter or scan at least one medicine", Toast.LENGTH_SHORT).show()
+                        return@WobblyPillButton
+                    }
+                    onSaveAll(allMeds)
                 }
             )
             Spacer(Modifier.height(24.dp))
