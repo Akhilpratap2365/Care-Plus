@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.careplus.wellness"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.careplus.wellness"
