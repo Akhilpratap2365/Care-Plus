@@ -133,8 +133,7 @@ object NotificationHelper {
             .setSmallIcon(R.drawable.ic_notification_careplus)
             .setContentTitle("Time for ${med.name}")
             .setContentText(subtitle)
-            .setStyle(NotificationCompat.BigTextStyle().bigText("$subtitle
-Tap Taken once you take your dose."))
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$subtitle\nTap Taken once you take your dose."))
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(if (isFullScreen) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

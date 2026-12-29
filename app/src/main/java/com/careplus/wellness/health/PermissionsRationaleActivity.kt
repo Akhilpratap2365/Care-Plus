@@ -40,9 +40,7 @@ class PermissionsRationaleActivity : ComponentActivity() {
                 )
                 Spacer(Modifier.height(14.dp))
                 Text(
-                    text = "Care+ is 100% offline-first. Connecting Google Health Connect lets Care+ sync your water intake, completed yoga sessions, vitals (BP, Blood Sugar, Weight, SpO2), daily steps, and sleep duration directly on your device.
-
-Your health records are never uploaded to any external server or sold to third parties.",
+                    text = "Care+ is 100% offline-first. Connecting Google Health Connect lets Care+ sync your water intake, completed yoga sessions, vitals (BP, Blood Sugar, Weight, SpO2), daily steps, and sleep duration directly on your device.\n\nYour health records are never uploaded to any external server or sold to third parties.",
                     color = Color(0xFFE5E7EB),
                     fontSize = 15.sp,
                     lineHeight = 22.sp

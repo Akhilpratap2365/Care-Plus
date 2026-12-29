@@ -258,21 +258,21 @@ class OfflineMedicineRecognizer(private val context: Context) {
 
     private fun detectDosageForm(normalized: String): String {
         return when {
-            Regex("\b(syrup|suspension|oral liquid|elixir|solution|tonic|ml|100ml|60ml|200ml|shake well)\b").containsMatchIn(normalized) -> "SYRUP"
-            Regex("\b(eye drop|ear drop|nasal drop|nasal spray|drops|ophthalmic|sterile solution)\b").containsMatchIn(normalized) -> "DROPS"
-            Regex("\b(ointment|cream|gel|lotion|balm|external use|topical)\b").containsMatchIn(normalized) -> "CREAM"
-            Regex("\b(inhaler|mdi|rotacaps|respules|nebuliser|inhalation|puff)\b").containsMatchIn(normalized) -> "INHALER"
-            Regex("\b(capsule|capsules|cap|caps|softgel)\b").containsMatchIn(normalized) -> "CAPSULE"
-            Regex("\b(tablet|tablets|tab|tabs|film coated|chewable|dispersible|ip)\b").containsMatchIn(normalized) -> "TABLET"
+            Regex("\\b(syrup|suspension|oral liquid|elixir|solution|tonic|ml|100ml|60ml|200ml|shake well)\\b").containsMatchIn(normalized) -> "SYRUP"
+            Regex("\\b(eye drop|ear drop|nasal drop|nasal spray|drops|ophthalmic|sterile solution)\\b").containsMatchIn(normalized) -> "DROPS"
+            Regex("\\b(ointment|cream|gel|lotion|balm|external use|topical)\\b").containsMatchIn(normalized) -> "CREAM"
+            Regex("\\b(inhaler|mdi|rotacaps|respules|nebuliser|inhalation|puff)\\b").containsMatchIn(normalized) -> "INHALER"
+            Regex("\\b(capsule|capsules|cap|caps|softgel)\\b").containsMatchIn(normalized) -> "CAPSULE"
+            Regex("\\b(tablet|tablets|tab|tabs|film coated|chewable|dispersible|ip)\\b").containsMatchIn(normalized) -> "TABLET"
             else -> "UNKNOWN"
         }
     }
 
     private fun extractStripCount(normalized: String): Int? {
         val patterns = listOf(
-            Regex("\b(\d{1,3})\s*(?:tablets|tablet|tabs|tab|capsules|capsule|caps|cap|softgels)\b"),
-            Regex("\b1\s*[x×]\s*(\d{1,2})\b"),
-            Regex("\b(\d{1,2})\s*[x×]\s*1\b")
+            Regex("\\b(\\d{1,3})\\s*(?:tablets|tablet|tabs|tab|capsules|capsule|caps|cap|softgels)\\b"),
+            Regex("\\b1\\s*[x×]\\s*(\\d{1,2})\\b"),
+            Regex("\\b(\\d{1,2})\\s*[x×]\\s*1\\b")
         )
         for (p in patterns) {
             val m = p.find(normalized)
@@ -296,8 +296,8 @@ class OfflineMedicineRecognizer(private val context: Context) {
 
     private fun normalizeText(text: String): String {
         return text.lowercase()
-            .replace(Regex("[^a-z0-9\s]"), " ")
-            .replace(Regex("\s+"), " ")
+            .replace(Regex("[^a-z0-9\\s]"), " ")
+            .replace(Regex("\\s+"), " ")
             .trim()
     }
 
