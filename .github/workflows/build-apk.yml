@@ -1,0 +1,67 @@
+name: Build Care+ Android APK & AAB
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build Care+ APK & Play Store AAB
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Decode optional persistent DEBUG_KEYSTORE_BASE64
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            echo "$DEBUG_KEYSTORE_BASE64" | base64 --decode > "${{ runner.temp }}/careplus-debug.jks"
+            echo "CAREPLUS_KEYSTORE_PATH=${{ runner.temp }}/careplus-debug.jks" >> $GITHUB_ENV
+            echo "Using persistent DEBUG_KEYSTORE_BASE64 for in-place APK updates."
+          else
+            echo "No DEBUG_KEYSTORE_BASE64 secret set; using standard Android debug signing."
+          fi
+
+      - name: Build Debug APK
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Build Release App Bundle (AAB for Play Store)
+        run: gradle bundleRelease --no-daemon --stacktrace
+
+      - name: Rename artifacts for clean download
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Care+-debug.apk
+          cp app/build/outputs/bundle/release/app-release.aab dist/Care+-release.aab
+          ls -lh dist/
+
+      - name: Upload Care+ Debug APK (Direct install for private testing)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Care+-APK
+          path: dist/Care+-debug.apk
+          retention-days: 30
+
+      - name: Upload Care+ Release AAB (Play Store ready)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Care+-PlayStore-AAB
+          path: dist/Care+-release.aab
+          retention-days: 30
