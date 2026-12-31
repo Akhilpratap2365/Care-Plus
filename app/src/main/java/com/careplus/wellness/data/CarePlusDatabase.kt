@@ -12,6 +12,8 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Update
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "medicines")
@@ -46,8 +48,8 @@ data class DoseLogEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val medicineId: Long,
     val medicineName: String,
-    val scheduledDate: String, // YYYY-MM-DD
-    val scheduledTime: String, // HH:mm
+    val scheduledDate: String,
+    val scheduledTime: String,
     val status: String, // TAKEN, SKIPPED
     val actionTimestamp: Long = System.currentTimeMillis()
 )
@@ -55,7 +57,7 @@ data class DoseLogEntity(
 @Entity(tableName = "water_logs")
 data class WaterLogEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
-    val dateStr: String, // YYYY-MM-DD
+    val dateStr: String,
     val amountMl: Int,
     val timestamp: Long = System.currentTimeMillis()
 )
@@ -65,7 +67,7 @@ data class YogaSessionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val yogaName: String,
     val durationSeconds: Int,
-    val dateStr: String, // YYYY-MM-DD
+    val dateStr: String,
     val timestamp: Long = System.currentTimeMillis()
 )
 
@@ -74,17 +76,16 @@ data class VitalLogEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val type: String, // BP, SUGAR, WEIGHT, SPO2
     val primaryValue: Double,
-    val secondaryValue: Double? = null, // Diastolic for BP
+    val secondaryValue: Double? = null,
     val unit: String,
     val note: String = "",
-    val dateStr: String, // YYYY-MM-DD
+    val dateStr: String,
     val timestamp: Long = System.currentTimeMillis()
 )
 
 @Entity(tableName = "custom_learned_medicines")
 data class CustomLearnedMedicineEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
-    val prescriptionName: String = "My Prescription",
     val name: String,
     val salt: String,
     val usage: String,
@@ -95,7 +96,6 @@ data class CustomLearnedMedicineEntity(
 
 @Dao
 interface CarePlusDao {
-    // Medicines
     @Query("SELECT * FROM medicines ORDER BY isPaused ASC, createdAt DESC")
     fun observeMedicines(): Flow<List<MedicineEntity>>
 
@@ -129,7 +129,6 @@ interface CarePlusDao {
     @Query("UPDATE medicines SET tabletsRemaining = tabletsRemaining + :amount WHERE id = :id AND trackStock = 1")
     suspend fun incrementStock(id: Long, amount: Int)
 
-    // Dose Logs
     @Query("SELECT * FROM dose_logs WHERE scheduledDate = :dateStr ORDER BY actionTimestamp DESC")
     fun observeDoseLogsForDate(dateStr: String): Flow<List<DoseLogEntity>>
 
@@ -148,7 +147,6 @@ interface CarePlusDao {
     @Query("DELETE FROM dose_logs WHERE id = :logId")
     suspend fun deleteDoseLogById(logId: Long)
 
-    // Water
     @Query("SELECT * FROM water_logs WHERE dateStr = :dateStr ORDER BY timestamp DESC")
     fun observeWaterForDate(dateStr: String): Flow<List<WaterLogEntity>>
 
@@ -164,7 +162,6 @@ interface CarePlusDao {
     @Query("DELETE FROM water_logs WHERE id = :id")
     suspend fun deleteWaterLog(id: Long)
 
-    // Yoga
     @Query("SELECT * FROM yoga_sessions ORDER BY timestamp DESC LIMIT 100")
     fun observeYogaSessions(): Flow<List<YogaSessionEntity>>
 
@@ -174,7 +171,6 @@ interface CarePlusDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertYogaSession(session: YogaSessionEntity): Long
 
-    // Vitals
     @Query("SELECT * FROM vital_logs ORDER BY timestamp DESC LIMIT 120")
     fun observeVitalLogs(): Flow<List<VitalLogEntity>>
 
@@ -187,7 +183,6 @@ interface CarePlusDao {
     @Query("DELETE FROM vital_logs WHERE id = :id")
     suspend fun deleteVitalLog(id: Long)
 
-    // Custom Learned Offline Medicines
     @Query("SELECT * FROM custom_learned_medicines")
     suspend fun getAllCustomLearned(): List<CustomLearnedMedicineEntity>
 
@@ -214,13 +209,23 @@ abstract class CarePlusDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: CarePlusDatabase? = null
 
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE medicines ADD COLUMN prescriptionName TEXT NOT NULL DEFAULT 'My Prescription'")
+            }
+        }
+
         fun getInstance(context: Context): CarePlusDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     CarePlusDatabase::class.java,
                     "careplus_wellness.db"
-                ).fallbackToDestructiveMigration().build().also { INSTANCE = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .fallbackToDestructiveMigration()
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }

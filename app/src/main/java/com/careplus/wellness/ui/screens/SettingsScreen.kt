@@ -18,10 +18,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -82,7 +82,7 @@ fun SettingsScreen(
                     val json = gson.toJson(meds)
                     context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) }
                     withContext(Dispatchers.Main) {
-                        Toast.makeText(context, "Offline backup saved (${meds.size} prescriptions)", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Offline backup saved (${meds.size} medicines)", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -104,7 +104,7 @@ fun SettingsScreen(
                     meds.forEach { dao.insertMedicine(it.copy(id = 0L)) }
                     onRescheduleAlarms()
                     withContext(Dispatchers.Main) {
-                        Toast.makeText(context, "Restored ${meds.size} prescriptions!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Restored ${meds.size} medicines!", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -112,50 +112,28 @@ fun SettingsScreen(
     }
 
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding(),
+        modifier = Modifier.fillMaxSize().statusBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 108.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Text(
-                text = "Settings",
-                color = palette.primaryText,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
+            Text("Settings", color = palette.primaryText, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
         }
 
-        // Theme & Shadow Glass UI
         item {
             ShadowGlassCard {
-                Text("Appearance & Glass UI", color = palette.primaryText, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Spacer(Modifier.height(8.dp))
-                Text("Theme Mode (Dark Mode uses pitch-black AMOLED)", color = palette.secondaryText, fontSize = 12.sp)
+                Text("Appearance & Shadow Glass", color = palette.primaryText, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        ThemeMode.SYSTEM to "System",
-                        ThemeMode.DARK to "Dark Mode",
-                        ThemeMode.LIGHT to "Light Mode"
-                    ).forEach { (mode, label) ->
-                        FilterChip(
-                            selected = settings.themeMode == mode,
-                            onClick = { onSetThemeMode(mode) },
-                            label = { Text(label) }
-                        )
+                    listOf(ThemeMode.SYSTEM to "System", ThemeMode.DARK to "Dark Mode", ThemeMode.LIGHT to "Light Mode").forEach { (mode, label) ->
+                        FilterChip(selected = settings.themeMode == mode, onClick = { onSetThemeMode(mode) }, label = { Text(label) })
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Shadow Glass Effect", color = palette.primaryText, fontWeight = FontWeight.SemiBold)
-                        Text("Translucent frosted cards & ambient glow (ON by default)", color = palette.secondaryText, fontSize = 12.sp)
+                        Text("Frosted glass cards & ambient glow (ON by default)", color = palette.secondaryText, fontSize = 12.sp)
                     }
                     Switch(
                         checked = settings.glassEffectEnabled,
@@ -166,59 +144,41 @@ fun SettingsScreen(
             }
         }
 
-        // Google Health Connect
         item {
             ShadowGlassCard(accentTint = CareCyan) {
                 Text("Google Health Connect", color = palette.primaryText, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 Spacer(Modifier.height(4.dp))
                 val statusText = when {
-                    !hcSummary.available -> "Install or enable Health Connect on your device to sync."
+                    !hcSummary.available -> "Install or enable Health Connect on your phone to sync."
                     hcSummary.connected -> "Connected ✓ • Syncing Water, Yoga, Vitals, Steps & Sleep"
-                    else -> "Available • Tap below to grant read/write sync permissions."
+                    else -> "Available • Tap below to connect."
                 }
                 Text(statusText, color = if (hcSummary.connected) CareMint else palette.secondaryText, fontSize = 12.5.sp)
                 Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    WobblyPillButton(
-                        text = if (hcSummary.connected) "Sync Now" else "Connect Health Connect",
-                        icon = Icons.Rounded.Favorite,
-                        containerColor = CareCyan,
-                        contentColor = Color.Black,
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            if (hcSummary.connected) onRefreshHealthConnect() else onConnectHealthConnect()
-                        }
-                    )
-                }
+                WobblyPillButton(
+                    text = if (hcSummary.connected) "Sync Now" else "Connect Health Connect",
+                    icon = Icons.Rounded.Favorite,
+                    containerColor = CareCyan,
+                    contentColor = Color.Black,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { if (hcSummary.connected) onRefreshHealthConnect() else onConnectHealthConnect() }
+                )
             }
         }
 
-        // Accessibility & Language
         item {
             ShadowGlassCard {
                 Text("Language & Accessibility", color = palette.primaryText, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = settings.language == AppLanguage.EN,
-                        onClick = { onSetLanguage(AppLanguage.EN) },
-                        label = { Text("English") }
-                    )
-                    FilterChip(
-                        selected = settings.language == AppLanguage.HI,
-                        onClick = { onSetLanguage(AppLanguage.HI) },
-                        label = { Text("हिन्दी (Hindi)") }
-                    )
+                    FilterChip(selected = settings.language == AppLanguage.EN, onClick = { onSetLanguage(AppLanguage.EN) }, label = { Text("English") })
+                    FilterChip(selected = settings.language == AppLanguage.HI, onClick = { onSetLanguage(AppLanguage.HI) }, label = { Text("हिन्दी (Hindi)") })
                 }
                 Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Senior-Friendly Large Text", color = palette.primaryText, fontWeight = FontWeight.SemiBold)
-                        Text("Increases font size across Care+ for easy readability", color = palette.secondaryText, fontSize = 12.sp)
+                        Text("Bigger, easier-to-read text across Care+", color = palette.secondaryText, fontSize = 12.sp)
                     }
                     Switch(
                         checked = settings.seniorLargeText,
@@ -229,21 +189,16 @@ fun SettingsScreen(
             }
         }
 
-        // Reliable Background Alarm Permissions
         item {
             ShadowGlassCard {
                 Text("Background Alarm Reliability", color = palette.primaryText, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "Allow Exact Alarms and Full-Screen Alerts so medicine reminders ring reliably even when Care+ is closed.",
-                    color = palette.secondaryText,
-                    fontSize = 12.sp
-                )
+                Text("Allow Exact Alarms & Full-Screen Alerts so reminders ring even when Care+ is closed.", color = palette.secondaryText, fontSize = 12.sp)
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     WobblyPillButton(
                         text = "Exact Alarms",
-                        icon = Icons.Rounded.Security,
+                        icon = Icons.Rounded.Lock,
                         modifier = Modifier.weight(1f),
                         onClick = {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -253,7 +208,7 @@ fun SettingsScreen(
                                     })
                                 }
                             } else {
-                                Toast.makeText(context, "Exact alarms enabled by default on your Android version", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "Enabled by default on this Android version", Toast.LENGTH_SHORT).show()
                             }
                         }
                     )
@@ -278,7 +233,6 @@ fun SettingsScreen(
             }
         }
 
-        // Offline Local JSON Backup & Restore
         item {
             ShadowGlassCard {
                 Text("Offline Backup & Restore", color = palette.primaryText, fontWeight = FontWeight.Bold, fontSize = 16.sp)
@@ -286,13 +240,13 @@ fun SettingsScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     WobblyPillButton(
                         text = "Export JSON",
-                        icon = Icons.Rounded.Backup,
+                        icon = Icons.Rounded.Share,
                         modifier = Modifier.weight(1f),
                         onClick = { exportBackupLauncher.launch("careplus_backup.json") }
                     )
                     WobblyPillButton(
                         text = "Restore JSON",
-                        icon = Icons.Rounded.Restore,
+                        icon = Icons.Rounded.Refresh,
                         containerColor = if (palette.isDark) Color(0x28FFFFFF) else Color(0xFFE0F2FE),
                         contentColor = palette.primaryText,
                         modifier = Modifier.weight(1f),
@@ -302,13 +256,12 @@ fun SettingsScreen(
             }
         }
 
-        // Play Store Medical Disclaimer
         item {
             ShadowGlassCard {
-                Text("About Care+ & Disclaimer", color = palette.primaryText, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text("About Care+ v1.1.0", color = palette.primaryText, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "Care+ v1.0.0 is an offline-first personal medication reminder, yoga timer, and wellness tracker. Offline camera scan results and usage notes are for personal reference only and do not replace professional medical advice or your doctor's prescription.",
+                    text = "Care+ is an offline-first personal medication reminder, yoga timer, and wellness tracker. Offline camera scan results are for personal reference only—always follow your doctor's prescription.",
                     color = palette.secondaryText,
                     fontSize = 12.sp
                 )

@@ -6,7 +6,6 @@ import android.speech.tts.TextToSpeech
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,22 +21,19 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Replay
-import androidx.compose.material.icons.rounded.SelfImprovement
-import androidx.compose.material.icons.rounded.VolumeOff
-import androidx.compose.material.icons.rounded.VolumeUp
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -61,6 +57,8 @@ import com.careplus.wellness.data.YogaSessionEntity
 import com.careplus.wellness.ui.components.CareSprings
 import com.careplus.wellness.ui.components.ShadowGlassCard
 import com.careplus.wellness.ui.components.WobblyPillButton
+import com.careplus.wellness.ui.components.formatTo12Hour
+import com.careplus.wellness.ui.components.openNativeTimePicker
 import com.careplus.wellness.ui.theme.CareCyan
 import com.careplus.wellness.ui.theme.CareEmerald
 import com.careplus.wellness.ui.theme.CareMint
@@ -104,11 +102,12 @@ fun YogaScreen(
 
     var selectedPractice by remember { mutableStateOf(YOGA_LIBRARY.first()) }
     var targetMinutes by remember { mutableIntStateOf(selectedPractice.defaultMinutes) }
+    var customMinInput by remember { mutableStateOf(selectedPractice.defaultMinutes.toString()) }
     var remainingSeconds by remember { mutableIntStateOf(selectedPractice.defaultMinutes * 60) }
     var isRunning by remember { mutableStateOf(false) }
     var voiceEnabled by remember { mutableStateOf(true) }
     var phaseText by remember { mutableStateOf("Ready") }
-    var orbTargetScale by remember { mutableStateOf(0.82f) }
+    var orbTargetScale by remember { mutableStateOf(0.84f) }
 
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
     DisposableEffect(Unit) {
@@ -131,11 +130,10 @@ fun YogaScreen(
         label = "yoga_orb_wobble"
     )
 
-    // Timer & Breathing Phase Engine
     LaunchedEffect(isRunning, selectedPractice, targetMinutes) {
         if (!isRunning) {
             phaseText = "Ready"
-            orbTargetScale = 0.82f
+            orbTargetScale = 0.84f
             return@LaunchedEffect
         }
         val cycleLen = (selectedPractice.inhaleSec + selectedPractice.holdSec + selectedPractice.exhaleSec).coerceAtLeast(2)
@@ -174,9 +172,7 @@ fun YogaScreen(
                 phaseText = "Completed ✓"
                 orbTargetScale = 1.0f
                 tone?.startTone(ToneGenerator.TONE_PROP_ACK, 250)
-                if (voiceEnabled) {
-                    tts?.speak("Session complete. Well done!", TextToSpeech.QUEUE_FLUSH, null, "done")
-                }
+                if (voiceEnabled) tts?.speak("Session complete. Well done!", TextToSpeech.QUEUE_FLUSH, null, "done")
                 onCompleteSession(selectedPractice.name, targetMinutes * 60)
             }
         } finally {
@@ -184,10 +180,16 @@ fun YogaScreen(
         }
     }
 
+    fun applyDuration(mins: Int) {
+        val clamped = mins.coerceIn(1, 120)
+        isRunning = false
+        targetMinutes = clamped
+        customMinInput = clamped.toString()
+        remainingSeconds = clamped * 60
+    }
+
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding(),
+        modifier = Modifier.fillMaxSize().statusBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 108.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -197,90 +199,79 @@ fun YogaScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Yoga & Pranayama",
-                    color = palette.primaryText,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                IconButton(onClick = { voiceEnabled = !voiceEnabled }) {
-                    Icon(
-                        imageVector = if (voiceEnabled) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
-                        contentDescription = "Voice Cues",
-                        tint = CareMint
-                    )
+                Text("Yoga & Pranayama", color = palette.primaryText, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                TextButton(onClick = { voiceEnabled = !voiceEnabled }) {
+                    Text(if (voiceEnabled) "Voice: ON" else "Voice: OFF", color = CareMint, fontWeight = FontWeight.Bold)
                 }
             }
         }
 
-        // Interactive Wobbly Breathing Timer Card
+        // Interactive Wobbly Breathing Timer Card with Custom User-Set Timer
         item {
             ShadowGlassCard(accentTint = CareEmerald) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
+                Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(selectedPractice.name, color = palette.primaryText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Text(selectedPractice.subtitle, color = palette.secondaryText, fontSize = 12.5.sp)
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(18.dp))
 
                     Box(
                         modifier = Modifier
-                            .size(168.dp)
+                            .size(164.dp)
                             .scale(orbScale)
                             .clip(CircleShape)
-                            .background(
-                                Brush.radialGradient(
-                                    listOf(CareEmerald.copy(alpha = 0.45f), CareCyan.copy(alpha = 0.14f))
-                                )
-                            )
+                            .background(Brush.radialGradient(listOf(CareEmerald.copy(alpha = 0.45f), CareCyan.copy(alpha = 0.14f))))
                             .border(2.dp, CareMint.copy(alpha = 0.7f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            val mins = remainingSeconds / 60
-                            val secs = remainingSeconds % 60
                             Text(
-                                text = String.format(Locale.US, "%02d:%02d", mins, secs),
+                                text = String.format(Locale.US, "%02d:%02d", remainingSeconds / 60, remainingSeconds % 60),
                                 color = palette.primaryText,
                                 fontSize = 30.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )
-                            Text(
-                                text = phaseText,
-                                color = CareMint,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Text(phaseText, color = CareMint, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         }
                     }
 
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(16.dp))
 
-                    // Duration quick pills
+                    // Custom Timer Duration Control (Any minutes from 1 to 120!)
                     Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        listOf(1, 3, 5, 10, 15).forEach { mins ->
-                            FilterChip(
-                                selected = targetMinutes == mins,
-                                onClick = {
-                                    isRunning = false
-                                    targetMinutes = mins
-                                    remainingSeconds = mins * 60
-                                },
-                                label = { Text("${mins} min") }
-                            )
-                        }
+                        WobblyPillButton(
+                            text = "-1m",
+                            containerColor = if (palette.isDark) Color(0x28FFFFFF) else Color(0xFFE0F2FE),
+                            contentColor = palette.primaryText,
+                            onClick = { applyDuration(targetMinutes - 1) }
+                        )
+                        OutlinedTextField(
+                            value = customMinInput,
+                            onValueChange = { raw ->
+                                val digits = raw.filter { it.isDigit() }.take(3)
+                                customMinInput = digits
+                                digits.toIntOrNull()?.let { if (it in 1..120) { isRunning = false; targetMinutes = it; remainingSeconds = it * 60 } }
+                            },
+                            label = { Text("Minutes") },
+                            modifier = Modifier.width(104.dp),
+                            singleLine = true
+                        )
+                        WobblyPillButton(
+                            text = "+1m",
+                            containerColor = if (palette.isDark) Color(0x28FFFFFF) else Color(0xFFE0F2FE),
+                            contentColor = palette.primaryText,
+                            onClick = { applyDuration(targetMinutes + 1) }
+                        )
                     }
 
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(14.dp))
 
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         WobblyPillButton(
                             text = if (isRunning) "Pause" else "Start Timer",
-                            icon = if (isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            icon = Icons.Rounded.PlayArrow,
                             onClick = {
                                 if (remainingSeconds == 0) remainingSeconds = targetMinutes * 60
                                 isRunning = !isRunning
@@ -288,7 +279,7 @@ fun YogaScreen(
                         )
                         WobblyPillButton(
                             text = "Reset",
-                            icon = Icons.Rounded.Replay,
+                            icon = Icons.Rounded.Refresh,
                             containerColor = if (palette.isDark) Color(0x28FFFFFF) else Color(0xFFE0F2FE),
                             contentColor = palette.primaryText,
                             onClick = {
@@ -301,7 +292,7 @@ fun YogaScreen(
             }
         }
 
-        // Daily Yoga Reminder Card
+        // Custom Daily Yoga Notification Time (Native Clock Picker!)
         item {
             ShadowGlassCard {
                 Row(
@@ -310,11 +301,11 @@ fun YogaScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.NotificationsActive, null, tint = CareMint)
+                        Icon(Icons.Rounded.Notifications, null, tint = CareMint)
                         Spacer(Modifier.width(10.dp))
                         Column {
-                            Text("Daily Yoga Reminder", color = palette.primaryText, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                            Text("Scheduled at ${settings.yogaReminderTime}", color = palette.secondaryText, fontSize = 12.sp)
+                            Text("Daily Yoga Reminder", color = palette.primaryText, fontWeight = FontWeight.Bold, fontSize = 15.5.sp)
+                            Text("Every day at ${formatTo12Hour(settings.yogaReminderTime)}", color = CareMint, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     Switch(
@@ -323,26 +314,24 @@ fun YogaScreen(
                         colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = CareEmerald)
                     )
                 }
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("06:30", "07:00", "18:00", "19:30").forEach { t ->
-                        FilterChip(
-                            selected = settings.yogaReminderTime == t,
-                            onClick = { onUpdateYogaReminder(true, t) },
-                            label = { Text(t) }
-                        )
+                Spacer(Modifier.height(10.dp))
+                WobblyPillButton(
+                    text = "Pick Custom Yoga Time (${formatTo12Hour(settings.yogaReminderTime)})",
+                    icon = Icons.Rounded.DateRange,
+                    containerColor = if (palette.isDark) Color(0x28FFFFFF) else Color(0xFFE0F2FE),
+                    contentColor = palette.primaryText,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        openNativeTimePicker(context, settings.yogaReminderTime) { picked ->
+                            onUpdateYogaReminder(true, picked)
+                        }
                     }
-                }
+                )
             }
         }
 
         item {
-            Text(
-                text = "All Yoga & Pranayama (${YOGA_LIBRARY.size})",
-                color = palette.primaryText,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold
-            )
+            Text("Choose Practice (${YOGA_LIBRARY.size})", color = palette.primaryText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         }
 
         items(YOGA_LIBRARY, key = { it.id }) { practice ->
@@ -350,20 +339,14 @@ fun YogaScreen(
             ShadowGlassCard(
                 accentTint = if (isSelected) CareEmerald else null,
                 onClick = {
-                    isRunning = false
                     selectedPractice = practice
-                    targetMinutes = practice.defaultMinutes
-                    remainingSeconds = practice.defaultMinutes * 60
+                    applyDuration(practice.defaultMinutes)
                 }
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Rounded.SelfImprovement, null, tint = CareMint, modifier = Modifier.size(26.dp))
-                        Spacer(Modifier.width(12.dp))
+                        Icon(Icons.Rounded.Star, null, tint = CareMint, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(10.dp))
                         Column {
                             Text(practice.name, color = palette.primaryText, fontWeight = FontWeight.Bold, fontSize = 15.5.sp)
                             Text(practice.subtitle, color = palette.secondaryText, fontSize = 12.sp)
@@ -377,14 +360,10 @@ fun YogaScreen(
         if (recentSessions.isNotEmpty()) {
             item {
                 ShadowGlassCard {
-                    Text("Recent Completed Sessions", color = palette.primaryText, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("Recent Sessions", color = palette.primaryText, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     Spacer(Modifier.height(6.dp))
                     recentSessions.take(5).forEach { s ->
-                        Text(
-                            text = "• ${s.dateStr} — ${s.yogaName} (${(s.durationSeconds / 60).coerceAtLeast(1)} min)",
-                            color = palette.secondaryText,
-                            fontSize = 12.5.sp
-                        )
+                        Text("• ${s.dateStr} — ${s.yogaName} (${(s.durationSeconds / 60).coerceAtLeast(1)} min)", color = palette.secondaryText, fontSize = 12.5.sp)
                     }
                 }
             }

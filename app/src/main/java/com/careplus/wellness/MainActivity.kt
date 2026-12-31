@@ -21,8 +21,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Medication
-import androidx.compose.material.icons.rounded.SelfImprovement
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -163,8 +163,8 @@ private fun CarePlusRoot(app: CarePlusApp, settings: UserSettings) {
     val strings = stringsFor(settings.language)
     val tabs = listOf(
         NavTabItem(strings.home, Icons.Rounded.Home),
-        NavTabItem(strings.medicines, Icons.Rounded.Medication),
-        NavTabItem(strings.yoga, Icons.Rounded.SelfImprovement),
+        NavTabItem(strings.medicines, Icons.Rounded.Notifications),
+        NavTabItem(strings.yoga, Icons.Rounded.Star),
         NavTabItem(strings.wellness, Icons.Rounded.Favorite),
         NavTabItem(strings.settings, Icons.Rounded.Settings)
     )
@@ -231,6 +231,22 @@ private fun CarePlusRoot(app: CarePlusApp, settings: UserSettings) {
                             scope.launch {
                                 AlarmScheduler.cancelMedicineAlarms(context, med)
                                 dao.deleteMedicine(med)
+                                UpNextWidgetProvider.updateAll(context)
+                            }
+                        },
+                        onTogglePausePrescription = { rxName, paused ->
+                            scope.launch {
+                                dao.setPrescriptionPaused(rxName, paused)
+                                AlarmScheduler.rescheduleAll(context)
+                                UpNextWidgetProvider.updateAll(context)
+                            }
+                        },
+                        onDeletePrescription = { rxName ->
+                            scope.launch {
+                                medicines.filter { it.prescriptionName == rxName }.forEach {
+                                    AlarmScheduler.cancelMedicineAlarms(context, it)
+                                }
+                                dao.deletePrescriptionByName(rxName)
                                 UpNextWidgetProvider.updateAll(context)
                             }
                         },

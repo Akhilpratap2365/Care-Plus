@@ -6,15 +6,13 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.media.AudioAttributes
-import android.media.RingtoneManager
 import androidx.core.app.NotificationCompat
 import com.careplus.wellness.MainActivity
 import com.careplus.wellness.R
 import com.careplus.wellness.data.MedicineEntity
 
 object NotificationHelper {
-    const val CHANNEL_MED_FULLSCREEN = "careplus_med_fullscreen"
+    const val CHANNEL_MED_FULLSCREEN = "careplus_med_fullscreen_v2"
     const val CHANNEL_MED_MINIMAL = "careplus_med_minimal"
     const val CHANNEL_WATER = "careplus_water_msg"
     const val CHANNEL_YOGA = "careplus_yoga_msg"
@@ -36,13 +34,7 @@ object NotificationHelper {
     fun createChannels(context: Context) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-        val alarmSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        val alarmAttrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
-
+        // Full-screen channel is silent because FullScreenAlarmActivity owns the ringtone & vibration (prevents double audio)
         val fullScreenChannel = NotificationChannel(
             CHANNEL_MED_FULLSCREEN,
             "Medicine Call-Like Alarms",
@@ -50,8 +42,7 @@ object NotificationHelper {
         ).apply {
             description = "Full-screen medication alarm notifications with snooze"
             enableVibration(true)
-            vibrationPattern = longArrayOf(0, 500, 250, 500, 250, 600)
-            setSound(alarmSound, alarmAttrs)
+            setSound(null, null)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             setBypassDnd(true)
         }
@@ -107,6 +98,22 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val fullPending = if (isFullScreen) {
+            val fullIntent = Intent(context, FullScreenAlarmActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION
+                putExtra(EXTRA_MED_ID, med.id)
+                putExtra(EXTRA_MED_NAME, med.name)
+                putExtra(EXTRA_SCHEDULED_TIME, scheduledTime)
+                putExtra(EXTRA_MEAL_TIMING, med.mealTiming)
+                putExtra(EXTRA_SNOOZE_MIN, med.snoozeMinutes)
+                putExtra(EXTRA_NOTIF_ID, notifId)
+            }
+            PendingIntent.getActivity(
+                context, notifId + 5000, fullIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        } else null
+
         fun actionIntent(action: String, reqOffset: Int): PendingIntent {
             val intent = Intent(context, NotificationActionReceiver::class.java).apply {
                 this.action = action
@@ -137,28 +144,15 @@ object NotificationHelper {
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(if (isFullScreen) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setOngoing(true) // Non-swipeable persistent notification
+            .setOngoing(true)
             .setAutoCancel(false)
-            .setContentIntent(openPending)
-            .setDeleteIntent(actionIntent(ACTION_REPOST_STICKY, 4000)) // Auto-repost if swiped on Android 14+
+            .setContentIntent(fullPending ?: openPending)
+            .setDeleteIntent(actionIntent(ACTION_REPOST_STICKY, 4000))
             .addAction(0, "✓ Taken", actionIntent(ACTION_TAKEN, 1000))
             .addAction(0, "Snooze ${med.snoozeMinutes}m", actionIntent(ACTION_SNOOZE, 2000))
             .addAction(0, "Skip", actionIntent(ACTION_SKIP, 3000))
 
-        if (isFullScreen) {
-            val fullIntent = Intent(context, FullScreenAlarmActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION
-                putExtra(EXTRA_MED_ID, med.id)
-                putExtra(EXTRA_MED_NAME, med.name)
-                putExtra(EXTRA_SCHEDULED_TIME, scheduledTime)
-                putExtra(EXTRA_MEAL_TIMING, med.mealTiming)
-                putExtra(EXTRA_SNOOZE_MIN, med.snoozeMinutes)
-                putExtra(EXTRA_NOTIF_ID, notifId)
-            }
-            val fullPending = PendingIntent.getActivity(
-                context, notifId + 5000, fullIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
+        if (fullPending != null) {
             builder.setFullScreenIntent(fullPending, true)
         }
 
