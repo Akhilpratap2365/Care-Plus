@@ -264,22 +264,6 @@ private fun CarePlusRoot(app: CarePlusApp, settings: UserSettings) {
                                 UpNextWidgetProvider.updateAll(context)
                             }
                         },
-                        onTogglePausePrescription = { rxName, paused ->
-                            scope.launch {
-                                dao.setPrescriptionPaused(rxName, paused)
-                                AlarmScheduler.rescheduleAll(context)
-                                UpNextWidgetProvider.updateAll(context)
-                            }
-                        },
-                        onDeletePrescription = { rxName ->
-                            scope.launch {
-                                medicines.filter { it.prescriptionName == rxName }.forEach {
-                                    AlarmScheduler.cancelMedicineAlarms(context, it)
-                                }
-                                dao.deletePrescriptionByName(rxName)
-                                UpNextWidgetProvider.updateAll(context)
-                            }
-                        },
                         onRefillStock = { med, addCount ->
                             scope.launch {
                                 dao.incrementStock(med.id, addCount)
@@ -404,30 +388,25 @@ private fun CarePlusRoot(app: CarePlusApp, settings: UserSettings) {
         AddMedicineSheet(
             strings = strings,
             onDismiss = { showAddMedSheet = false },
-            onSaveAll = { meds ->
+            onSave = { med ->
                 scope.launch {
-                    for (med in meds) {
-                        val newId = dao.insertMedicine(med)
-                        val saved = med.copy(id = newId)
-                        dao.insertCustomLearned(
-                            CustomLearnedMedicineEntity(
-                                name = saved.name,
-                                salt = saved.salt,
-                                usage = saved.usage,
-                                category = saved.category,
-                                formType = saved.formType,
-                                stripCount = saved.totalTablets
-                            )
+                    val newId = dao.insertMedicine(med)
+                    val saved = med.copy(id = newId)
+                    // Also teach the offline recognizer this user-confirmed medicine
+                    dao.insertCustomLearned(
+                        CustomLearnedMedicineEntity(
+                            name = saved.name,
+                            salt = saved.salt,
+                            usage = saved.usage,
+                            category = saved.category,
+                            formType = saved.formType,
+                            stripCount = saved.totalTablets
                         )
-                        AlarmScheduler.scheduleMedicineAlarms(context, saved)
-                    }
+                    )
+                    AlarmScheduler.scheduleMedicineAlarms(context, saved)
                     UpNextWidgetProvider.updateAll(context)
                     showAddMedSheet = false
-                    Toast.makeText(
-                        context,
-                        "Saved ${meds.size} medicine${if (meds.size == 1) "" else "s"} & activated alarms!",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    Toast.makeText(context, "${saved.name} saved & alarms active!", Toast.LENGTH_SHORT).show()
                 }
             }
         )
